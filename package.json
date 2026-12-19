@@ -43,7 +43,7 @@
     },
     "devDependencies": {
         "@jterrazz/test": "^19.0.1",
-        "@jterrazz/typescript": "^12.3.0",
+        "@jterrazz/typescript": "^12.5.0",
         "@types/node": "^24.13.2",
         "vitest": "^5.0.5"
     },
