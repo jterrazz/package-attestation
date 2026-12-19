@@ -68,13 +68,13 @@ async function bitcoinTimeOf(root: Timestamp, explorer: string): Promise<number 
         if (attested.attestation.kind !== 'bitcoin') {
             continue;
         }
-        await blockTimeOf(attested, attested.attestation.height, explorer).then(
-            (time) => times.push(time),
-            (error: unknown) =>
-                (error instanceof ExplorerUnreachableError ? unreachable : refuted).push(
-                    messageOf(error),
-                ),
-        );
+        try {
+            times.push(await blockTimeOf(attested, attested.attestation.height, explorer));
+        } catch (error) {
+            (error instanceof ExplorerUnreachableError ? unreachable : refuted).push(
+                messageOf(error),
+            );
+        }
     }
     if (refuted.length > 0) {
         throw new Error(`bitcoin verification failed: ${refuted[0]}`);
