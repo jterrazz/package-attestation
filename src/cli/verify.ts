@@ -73,10 +73,8 @@ async function loadFromFile(path: string): Promise<Sources> {
         read: 'verify',
         why: 'the signature is read from the attestation `sign` writes beside the article',
     });
-    const otsBytes = await readFile(`${stem}.ots`).then(
-        (bytes) => new Uint8Array(bytes),
-        () => null,
-    );
+    const proof = await readFile(`${stem}.ots`).catch(() => null);
+    const otsBytes = proof === null ? null : new Uint8Array(proof);
     return {
         attestationJson: attestationJson.toString('utf8'),
         content: content.toString('utf8'),
@@ -94,10 +92,11 @@ async function loadFromUrl(articleUrl: string): Promise<Sources> {
         fetchOk(fetch, new URL(manifest.attestation, manifestUrl).toString()).then(
             async (response) => await response.text(),
         ),
-        fetchOk(fetch, new URL(manifest.ots, manifestUrl).toString()).then(
-            async (response) => new Uint8Array(await response.arrayBuffer()),
-            () => null,
-        ),
+        fetchOk(fetch, new URL(manifest.ots, manifestUrl).toString())
+            .catch(() => null)
+            .then(async (response) =>
+                response === null ? null : new Uint8Array(await response.arrayBuffer()),
+            ),
     ]);
     return { attestationJson, content, otsBytes };
 }
