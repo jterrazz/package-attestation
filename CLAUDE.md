@@ -14,6 +14,7 @@ The manual is `docs/`, mapped by [docs/README.md](docs/README.md). Read the page
 | The frozen goldens, the specs from the tarball, doubles | `docs/guides/test.md`                    |
 | The release, and which number moves                     | `docs/guides/release.md`                 |
 | The `attestation` binary's commands and flags           | `docs/reference/cli.md`                  |
+| The functions, their verdicts, `proof.json`, OTS limits | `docs/reference/library.md`              |
 
 `skills/studio-attestation/` routes agents into this manual for the domain itself; it does not restate it either.
 

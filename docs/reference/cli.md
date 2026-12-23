@@ -1,44 +1,117 @@
 # The CLI
 
-The `attestation` binary: `npx @jterrazz/attestation <command>` for one-off use, `attestation <command>` (from `node_modules/.bin`, or `npx attestation` inside the project) once the package is installed. It holds no key: `sign` asks the author's browser wallet. Output is coloured on a terminal unless `NO_COLOR` is set.
+Every command of `attestation`, with its flags, its messages and its exit codes. Run it
+with `npx @jterrazz/attestation <command>`, or `npx attestation <command>` in a project
+that installed the package.
 
-| Exit code | Means                                                                                              |
-| --------- | -------------------------------------------------------------------------------------------------- |
-| `0`       | done, or usage printed (`attestation`, `-h`, `--help`, `help`; `<command> --help` for one command) |
-| `1`       | a refusal on stderr, a failure as `Error: <what>` on stderr, or a verification that failed         |
-| `2`       | no such command; the usage follows on stderr                                                       |
-
-A refusal is a user error, said in four parts on one line (`found: ... · why: ... · fix: ... · read: <the section of this page>`), and nothing is written after it. Every command refuses a flag it does not have, a flag given twice, a value missing (a value starting with `--` is given as `--flag=<value>`) or given to a switch, and an operand more than it reads. `-h` or `--help` anywhere before `--` prints that command's usage instead of running it.
+It never holds a key: `sign` asks your browser wallet. Colour is off when the output is
+not a terminal, or when `NO_COLOR` is set.
 
 ## sign
 
-`attestation sign <file> --title <t> --slug <s> [flags]` canonicalizes the article, audits it, builds the EIP-712 message, opens the default browser on a page served on 127.0.0.1 for the wallet to sign, writes `<name>.attestation.json` beside the file and prints its attestation digest, then submits the digest to the OpenTimestamps calendars and writes the calendar-only `<name>.ots`.
+Signs an article, then asks for its Bitcoin date.
 
-| Flag                          | Means                                                                                                                                                                  |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--title <t>`, `--slug <s>`   | required, both signed                                                                                                                                                  |
-| `--locale <l>`                | the article's locale; by default the file's name, which must then be two letters (`en.md`)                                                                             |
-| `--published-at <iso>`        | the publication date, signed in unix seconds; now by default                                                                                                           |
-| `--revision <n>`              | a positive integer; 1 by default                                                                                                                                       |
-| `--prior-attestation <0x...>` | the [attestation digest](../concepts/signing-and-anchoring.md#the-attestation-digest) of the revision this one follows, as `sign` printed it; 32 zero bytes by default |
-| `--skip-audit`                | signs even an article holding invisible or directional characters                                                                                                      |
-| `--skip-stamp`                | writes no `.ots`                                                                                                                                                       |
+```sh
+attestation sign en.md \
+  --title "Hello" --slug hello
+```
 
-The audit refuses before anything is signed, naming each character by line, column and code point on stdout. A missing title or slug, a file name that names no locale, a revision, a prior attestation or a date that is none, and a file that does not exist are each refused before the wallet is asked. The wallet's answer is verified against the content before `<name>.attestation.json` is written: a signature that does not recover to the address the wallet claims is refused, and nothing is written. A stamp no calendar answered fails after the attestation is written, which stays: to get its proof, run `sign` again with the same flags and the same `--published-at` (the wallet signs the same message, and the stamp is retried), or stamp its content digest with `stampDigest`.
+It writes `en.attestation.json` and `en.ots` beside `en.md`, and prints the attestation
+digest that a next revision will need.
+
+| Flag                          | Means                                                                                                        | Default                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `--title <t>`                 | The title, signed                                                                                            | Required                                                    |
+| `--slug <s>`                  | The slug, signed                                                                                             | Required                                                    |
+| `--locale <l>`                | The language, signed                                                                                         | The file's name, when it is two lowercase letters (`en.md`) |
+| `--published-at <iso>`        | The publication date, signed in Unix seconds                                                                 | Now                                                         |
+| `--revision <n>`              | A whole number from 1 to 65535                                                                               | `1`                                                         |
+| `--prior-attestation <0x...>` | The [attestation digest](../concepts/signing-and-anchoring.md#the-attestation-digest) of the revision before | 32 zero bytes                                               |
+| `--skip-audit`                | Signs even with invisible or directional characters                                                          | Off                                                         |
+| `--skip-stamp`                | Asks for no date, writes no `.ots`                                                                           | Off                                                         |
+
+A second version of the same article:
+
+```sh
+attestation sign en.md \
+  --title "Hello" --slug hello \
+  --revision 2 \
+  --prior-attestation 0x129fbbdc...
+```
+
+Every mistake in the command, and every invisible character, is refused before the wallet
+opens. Characters are listed with their line and column. The wallet's answer is then
+checked against the article before anything is written, so a file on disk always verifies.
+The page waits five minutes for you.
+
+### When the stamp fails
+
+If no calendar answers, `sign` exits 1. `en.attestation.json` is already written and
+stays valid. Only the date is missing, and there are two ways to get it:
+
+- Run `sign` again with the same flags and the same `--published-at`. If you gave none,
+  the date is `claims.publishedAt` in `en.attestation.json`, in Unix seconds, to convert to an ISO date.
+- Or pass the content digest to [`stampDigest`](library.md#date-with-bitcoin) from code.
 
 ## verify
 
-`attestation verify <url|file> [flags]` verifies the signature of an article, then its Bitcoin date when a proof is there. The article is a local markdown file with its `<name>.attestation.json` beside it (and its `<name>.ots`, when present), or a published article's URL, read through its `proof.json`. A proof still pending its block passes; a content that is not what was signed, a signature that does not recover to its declared signer, and a proof that is none or whose blocks disagree fail. Naming no article, a file that does not exist, or one with no `<name>.attestation.json` beside it is refused.
+Checks the words and the signer, then the Bitcoin date when a proof is there.
 
-| Flag                   | Means                                                                                         |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| `--skip-ots`           | checks the signature alone                                                                    |
-| `--explorer <esplora>` | looks the Bitcoin blocks up on this Esplora-compatible explorer instead of the public default |
+```sh
+attestation verify en.md
+attestation verify https://example.com/articles/hello
+```
+
+A file needs its `en.attestation.json` beside it, and `en.ots` if it has one. A URL is
+read through the [`proof.json`](library.md#the-manifest-proofjson) it serves.
+
+| Flag                   | Means                                                           |
+| ---------------------- | --------------------------------------------------------------- |
+| `--skip-ots`           | Checks the words and the signer alone                           |
+| `--explorer <esplora>` | Looks Bitcoin blocks up on your own Esplora-compatible explorer |
+
+| What it finds                                   | Exit code |
+| ----------------------------------------------- | --------- |
+| The signature holds, and there is no `.ots`     | `0`       |
+| The signature holds, the date is still pending  | `0`       |
+| The words changed, or another wallet signed     | `1`       |
+| The proof is not one, or a block contradicts it | `1`       |
+| The explorer could not show a block             | `1`       |
+
+A pending date passes because the calendars take about a day, and a fresh article is not
+a false one. An unreachable explorer exits 1 and says so: run it again.
 
 ## upgrade
 
-`attestation upgrade <ots-file> ...` asks the calendars, for each calendar-only proof, for the Bitcoin attestation they now hold, and rewrites the file when one was attached; a proof already anchored, or whose calendars have nothing yet, is left untouched. Naming no file, or a file that does not exist, is refused before any proof is rewritten; a file that is no proof fails.
+Collects the Bitcoin date of one or more proofs, about a day after `sign`.
 
-## Related
+```sh
+attestation upgrade en.ots fr.ots
+```
 
-- [Signing and anchoring](../concepts/signing-and-anchoring.md): what each command computes.
+A proof that gained a block is rewritten. One already anchored, or still waiting, is left
+untouched. Every file is read before any is rewritten, so a wrong name changes nothing.
+
+## What it refuses, and how it says so
+
+A mistake in the command is a refusal: one line on stderr, in four parts.
+
+```text
+found: no file de.md
+  · why: the signature is checked against
+    the content of that file
+  · fix: name the article's markdown file,
+    or its URL
+  · read: (the section of this page)
+```
+
+Every command refuses an unknown flag, a flag given twice, a missing value, a value given
+to a switch, and a second article. Guessing would run something you did not ask for. A
+value that starts with `--` is written `--title=--Hello`. After a lone `--`, everything is
+read as a file name.
+
+| Exit code | Means                                                                          |
+| --------- | ------------------------------------------------------------------------------ |
+| `0`       | Done, or help printed (`attestation`, `help`, `-h`, `--help`, `sign --help`)   |
+| `1`       | A refusal, a failure printed as `Error: <what>`, or a verification that failed |
+| `2`       | No such command. The usage follows on stderr                                   |
