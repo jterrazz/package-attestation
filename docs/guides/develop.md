@@ -1,47 +1,72 @@
 # Develop
 
-How a change to this package is made: the declaration, the gestures, where a new file goes, and the conventions a diff keeps. What the package IS is [Architecture](../concepts/architecture.md); what PROVES a change is [Test](test.md).
+Set the package up, make a change and prove it, in three commands. You need Node 24 or
+later and `make`.
 
-## The declaration and the gestures
+## See it work
 
-`studio.config.ts` says what the repository is (a `library` on `node`, held to `@jterrazz/test`'s preset), and every tool's config is derived from it: `oxlint.config.ts`, `oxfmt.config.ts`, `vitest.config.ts` and `tsconfig.json` are each the one line `typescript fix` writes, and the build, knip and the mutation run keep no config at all. Its one exception, with its reason, is the integration project's exclusion of `specs/integration/network/` unless `ATTEST_E2E_NETWORK` is set.
-
-```bash
-make install       # npm ci, once per lockfile
-make build         # typescript build into dist/, from the manifest
-make lint          # build, then typescript check: every quality gate
-make fix           # typescript fix: the fixers, and the derived files
-make test          # build, then typescript test over vitest --run (offline)
-make test-network  # + the live OpenTimestamps calendars
-make mutation      # typescript mutation: zero survivors over the change
-make check         # lint, test, mutation: what CI runs
+```sh
+make install
+make build
+node dist/attestation.js --help
 ```
 
-`lint` and `test` build first: the Publish pass reads `dist/`, and the specs install the tarball `npm pack` writes from it.
+The usage of `sign`, `verify` and `upgrade` appears. That is your own build.
+
+| Command             | Does                                                                |
+| ------------------- | ------------------------------------------------------------------- |
+| `make install`      | `npm ci`, once per lockfile                                         |
+| `make build`        | Compiles into `dist/`                                               |
+| `make lint`         | Builds, then runs every quality check                               |
+| `make fix`          | Repairs what a tool can repair                                      |
+| `make test`         | Builds, then runs every offline test                                |
+| `make test-network` | The same, plus the live OpenTimestamps calendars                    |
+| `make mutation`     | Breaks the lines you changed on purpose, and expects a test to fail |
+| `make check`        | `lint`, `test` and `mutation`: what CI runs                         |
+
+`lint` and `test` build first because they judge what a consumer installs, not the
+sources.
 
 ## Where a new file goes
 
-A module's home is one of the six folders of [Architecture § The folders](../concepts/architecture.md#the-folders-under-src), chosen by which entry needs it, never a shared `utils.ts`:
+Ask which import needs it. There is no shared `utils.ts`, since one Node call hidden in it
+would break every browser.
 
-- a pure, runtime-agnostic helper (hashing, encoding, the schema, reading JSON) goes in `src/primitives/`;
-- what builds, signs, verifies or serializes the record goes in `src/attestation/`;
-- what talks to OpenTimestamps goes in `src/ots/`, exported from `src/index.node.ts` and never from the browser entry;
-- what the browser entry re-exports goes in `src/browser/`, and imports no Node module;
-- the wallet's loopback flows go in `src/eth/`, Node-only;
-- a command of the binary goes in `src/cli/`, its dispatch in `src/cli/dispatch.ts`.
+| It does this                                     | It goes in                                    |
+| ------------------------------------------------ | --------------------------------------------- |
+| Hashes, encodes or reads JSON, and runs anywhere | `src/primitives/`                             |
+| Builds, signs, stores or verifies the record     | `src/attestation/`                            |
+| Serves the browser import, with no Node module   | `src/browser/`                                |
+| Talks to OpenTimestamps                          | `src/ots/`, exported from `src/index.node.ts` |
+| Serves the wallet's signing page                 | `src/eth/`                                    |
+| Is a command                                     | `src/cli/`, routed in `src/cli/dispatch.ts`   |
 
-A new entry is a new `exports` subpath and its `src/index.<subpath>.ts`; the build derives it from the manifest.
+A new import is a new `exports` subpath in `package.json` and its
+`src/index.<subpath>.ts`. The build finds it.
 
-## Conventions a change keeps
+## Four promises a change keeps
 
-- **The frozen contract never moves.** `CANONICAL_VERSION` and `SCHEMA_VERSION` (`src/version.ts`) move only by adding a version beside the old one, never by editing `canonicalize()` or the EIP-712 schema in place; the old version's verifier keeps working ([Signing and anchoring](../concepts/signing-and-anchoring.md)).
-- **Audit runs at sign time only.** `src/primitives/audit.ts` advises the author; a verifier is a function of `canonicalize()` alone, so an honestly signed attestation never fails a newer verifier.
-- **A user error is refused in four parts.** `src/cli/refusal.ts` throws a `RefusalError` (found, why, fix, and the section of [the CLI reference](../reference/cli.md) to read), which the binary prints on stderr, exiting 1; any other error is a failure, printed `Error: <what>`. Argument and audit refusals come before the wallet is asked, and a signature that does not verify is refused before the attestation is written; a stamp no calendar answered fails after it, and leaves it in place ([the CLI reference](../reference/cli.md#sign) says how to stamp it then). JSON from outside (a stored attestation, a manifest, a verifier's verdict, a wallet's post) is read as `unknown` and checked against its shape before it is trusted.
-- **Offline by default.** `npm test` reaches no network: the Bitcoin explorer, the wallet and the article sites are doubles ([Test](test.md)). Only `specs/integration/network/` reaches the live calendars.
-- **Comments default to none**; one that stays states its kind (`invariant:`, `hazard:`, `outside:`, `value:`), and a published symbol keeps a one-line hover.
+- **The signed bytes never move.** Never edit `canonicalize()` or the EIP-712 message in
+  place: every published article would stop verifying. Add a version 2 beside version 1.
+- **Advice stays with the author.** `audit()` runs when signing, never when verifying, so
+  a longer list of characters cannot fail an old article.
+- **A mistake is explained.** Throw a `RefusalError` (`src/cli/refusal.ts`) with what was
+  found, why it stops and how to fix it. It links to a heading of
+  [The CLI](../reference/cli.md), so `sign`, `verify` and `upgrade` must stay headings
+  there.
+- **JSON from outside is not believed.** Read it as `unknown` and check its shape first:
+  a stored record, a manifest, a verifier's answer, a wallet's post.
 
-## Related
+Write no comment by default. One that stays says its kind: `invariant:`, `hazard:`,
+`outside:` or `value:`. A published function keeps a one-line description.
 
-- [Architecture](../concepts/architecture.md): the layout these rules assume.
-- [Test](test.md): the suites a change must pass.
-- [Release](release.md): what publishes the package.
+## One file configures the tools
+
+`studio.config.ts` says this is a Node library tested with `@jterrazz/test`. `make fix`
+writes the config of each tool from it, so never edit those by hand. It holds one
+exception: the network specs are left out unless `ATTEST_E2E_NETWORK` is set.
+
+## Next
+
+- [Test](test.md) says where your test goes, and what the fakes stand for.
+- [Architecture](../concepts/architecture.md) explains the line between browser and Node.

@@ -1,34 +1,28 @@
-# The @jterrazz/attestation manual
+# Documentation map
 
-Article attestation: an EIP-712 signature over the canonical bytes of an article, anchored to Bitcoin through OpenTimestamps. What the package is and how a consumer starts using it is the repository's README; this page lists every page of the manual, by what the reader came to do.
+Every page of the manual, by what you came to do. New here? The
+[README](../README.md) says what an attestation is, in one screen.
 
 ## Start
 
-| Page                                                | Answers                                                                          |
-| --------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [The first attestation](start/first-attestation.md) | From an article on disk to a verified signature and a Bitcoin date, with the CLI |
+- [The first attestation](start/first-attestation.md): sign an article, get its
+  Bitcoin date and verify both, with four commands.
 
-## Guides
+## Understand
 
-| Page                         | Answers                                                                                                          |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Develop](guides/develop.md) | Changing the package: the declaration, the gestures, where a new file goes, the conventions a change keeps       |
-| [Test](guides/test.md)       | Proving a change: the frozen goldens, the specs that install the tarball, the doubles they stand on, the mutants |
-| [Release](guides/release.md) | How the package is published, who cuts a release, and which number moves                                         |
+- [Signing and anchoring](concepts/signing-and-anchoring.md): what is proved, what is
+  not, and why the rules can never change.
+- [Architecture](concepts/architecture.md): why there are three imports, and what each
+  folder holds.
 
-## Concepts
+## Look up
 
-| Page                                                       | Answers                                                                                      |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Architecture](concepts/architecture.md)                   | The three entries and the bin, the folders behind them, the boundary the browser entry keeps |
-| [Signing and anchoring](concepts/signing-and-anchoring.md) | What an attestation proves: canonicalization, the EIP-712 schema, the digest chain, Bitcoin  |
+- [The CLI](reference/cli.md): every command, flag, message and exit code.
+- [The library](reference/library.md): every function, what it answers, and the limits
+  of its network calls.
 
-## Reference
+## Change the package
 
-| Page                        | Answers                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| [The CLI](reference/cli.md) | Every command of the `attestation` binary, its flags, its output and exit codes |
-
-## Decisions
-
-No decision recorded here spans only this repository yet; a `decisions/` folder opens the day one does. A decision spanning several repositories is recorded by the corpus that spans them.
+- [Develop](guides/develop.md): set it up, and find where a new file goes.
+- [Test](guides/test.md): what each suite proves, and why no test opens a window.
+- [Release](guides/release.md): what publishes a version, and which number moves.

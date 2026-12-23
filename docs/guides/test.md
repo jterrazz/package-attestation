@@ -1,65 +1,88 @@
 # Test
 
-What proves a change here, where a new test goes, and what each double stands for.
+Prove your change offline, against the very package a consumer installs. No test opens a
+window or needs a wallet.
 
-```bash
-make test          # build, then typescript test: the unit, integration and cli projects, offline, none on a proven tree
-make test-network  # + specs/integration/network/, the live OpenTimestamps calendars
-make mutation      # the mutants of the change, against the whole suite
+```sh
+make test
 ```
 
-## Three projects, read off the tree
+| Command             | Adds                                                              |
+| ------------------- | ----------------------------------------------------------------- |
+| `make test`         | The three suites below, offline                                   |
+| `make test-network` | The live calendars: a fresh stamp, and a real proof upgraded      |
+| `make mutation`     | Small faults put in the lines you changed. A test must catch each |
 
-| Project       | Collects                         | Proves                                                                  |
-| ------------- | -------------------------------- | ----------------------------------------------------------------------- |
-| `unit`        | `src/**/__tests__/*.test.ts`     | the two pure algorithms whose edge cases are cheaper at their own level |
-| `integration` | `specs/integration/**/*.spec.ts` | the frozen v1 contract: a module against a golden                       |
-| `cli`         | `specs/cli/**/*.spec.ts`         | everything the package publishes, from the tarball a consumer installs  |
+## Choose where your test goes
 
-Nothing declares them: `@jterrazz/test` derives each from its folder. End to end is the default: a behaviour a consumer relies on is specified through what the consumer installs; a module test is kept only for `canonicalize` and `audit`, two pure algorithms (`src/primitives/__tests__/`).
+| Suite         | Files                            | Proves                                                |
+| ------------- | -------------------------------- | ----------------------------------------------------- |
+| `cli`         | `specs/cli/**/*.spec.ts`         | What the installed package does. Start here           |
+| `integration` | `specs/integration/**/*.spec.ts` | The signed bytes never move                           |
+| `unit`        | `src/**/__tests__/*.test.ts`     | `canonicalize` and `audit`, for their many edge cases |
 
-## The frozen contract in `specs/integration/`
+The default is the first: `npm pack` makes the tarball, the spec installs it in an empty
+folder and runs it with `node`. A file missing from the package then fails a test instead
+of a user.
 
-```text
-specs/integration/
-├── integration.specification.ts   # the runner, with no services
-├── __setup__/wallet.ts            # Hardhat's account 0, the specs' signer
-├── canonicalize/                  # the bytes and digest of fourteen inputs
-├── schema/                        # the EIP-712 type table and the digest it hashes to
-├── attestation/                   # one frozen article: its signature, its document, its verdict
-├── storage/                       # five articles written, read back and verified
-├── vectors/                       # the upstream OpenTimestamps vectors, against the reference client's verdicts
-├── format/                        # proofs written by hand: what reads back unchanged, what is refused
-├── stamp/                         # a digest stamped with the aggregators' recorded answers
-├── upgrade/                       # the SigNews proof upgraded with the calendars' recorded answers, the whitelist
-├── servers/                       # what the client sends a calendar and an explorer, and what it refuses of them
-└── network/                       # the live calendars, collected only under ATTEST_E2E_NETWORK
+- `specs/cli/attestation/` runs the command: `sign`, `verify`, `upgrade`, every refusal.
+- `specs/cli/node/` runs small consumer scripts, one per subject: the names each import
+  publishes, messages, verdicts, storage, URLs, OpenTimestamps and both wallet pages.
+  `declarations` compiles a consumer in `.mts` and `.cts`, so the shipped types keep
+  working.
+
+## The goldens nobody regenerates
+
+`specs/integration/` compares today's output with files written once. Those marked
+`{ frozen: true }` are never rewritten, even in update mode. If one changes, every article
+signed so far stops verifying, so a red test here means your change is wrong.
+
+| Folder               | Holds                                                                     |
+| -------------------- | ------------------------------------------------------------------------- |
+| `canonicalize/`      | The bytes and digest of fourteen inputs                                   |
+| `schema/`            | The EIP-712 types, and the digest they give                               |
+| `attestation/`       | One article: its signature, its file, its verdict                         |
+| `storage/`           | Five articles written, read back and verified                             |
+| `vectors/`           | The official OpenTimestamps examples, against the reference client        |
+| `format/`            | Proofs written by hand: what reads back unchanged, what is refused        |
+| `stamp/`, `upgrade/` | The calendars' real answers, recorded                                     |
+| `servers/`           | What is sent to a calendar and an explorer, and what is refused from them |
+| `network/`           | The live calendars, run by `make test-network` only                       |
+
+To add a **new** case, leave `{ frozen: true }` out, run once with `TEST_UPDATE=1`, then
+put it back. A frozen file retires only when a version 2 of the rules exists.
+
+## The fakes, and what each stands for
+
+- **The wallet.** `sign` opens a browser. The spec puts a script named `open` first on
+  `PATH`: it reads the page, signs with a well-known test account and posts the answer.
+  The real opener is off that `PATH`. On Linux, `$BROWSER` points at the same script.
+- **The default browser.** The specs of the wallet pages name their own opener. A second
+  stand-in records any URL that would have reached your real browser, and each spec
+  expects none.
+- **The block explorer.** `specs/cli/__fixtures__/signews/` is a published article with
+  its real proof. A small local server answers for its three blocks, so the date,
+  9 May 2026 at 14:51:40 UTC, is checked offline.
+- **A pending proof.** It names `https://calendar.example.invalid`, which is not a trusted
+  calendar, so nothing is sent.
+- **The websites.** A replaced `fetch`, or a server on 127.0.0.1 for the command.
+
+`src/eth/browser.ts` is the only module that can open the real browser, and no fault is put
+in the lines that hand it over: that fault could open a window on your screen.
+
+## When a planted fault survives
+
+`make mutation` covers your uncommitted changes, or the last commit when there are none.
+For a longer branch, name the commit it starts from:
+
+```sh
+npx typescript mutation --since <commit>
 ```
 
-Every golden here carries `{ frozen: true }`: update mode never writes it, and a mismatch throws its diff. They are the v1 contract: if one changes, every attestation ever signed against v1 becomes unverifiable. A golden retires only with a `CANONICAL_VERSION` or `SCHEMA_VERSION` 2 beside v1, never by regenerating it; writing a NEW case is the one time `{ frozen: true }` is dropped, for one `TEST_UPDATE=1` run, and put back. `attestation/__expected__/serialized.txt` stays a file on purpose: its bytes (two-space indentation, one trailing line break) are what lands on disk, which a value written in the test would compare as JSON.
+A survivor means no test noticed. Add the missing case. If the fault truly changes nothing,
+say why on the line above: `// Stryker disable next-line <mutators>: <why>`.
 
-## The package from its tarball in `specs/cli/`
+## Next
 
-Every spec here links `@jterrazz/attestation` packed (`npm pack` over the build, installed in the spec's working directory as a consumer installs it) and runs it through `node`:
-
-- `node/` runs consumer scripts (`node/__fixtures__/consumer/*.mjs`) against the installed entries: the names each subpath publishes under `import` and `require` (`subpaths`), building and signing messages (`message`), every verdict of `verifyAttestation` (`verify`), the stored document and the documents `parse` refuses (`storage`), `verifyFromUrl` through a fetch double (`from-url`), OpenTimestamps (`ots`), and the two loopback sign flows, the consumer standing in for the browser page (`sign-flow`, `sign-batch`). `declarations` compiles an `.mts` and a `.cts` consumer of the three entries (`node/__fixtures__/declarations/`) with `tsc`, so the `.d.ts` and `.d.cts` the tarball ships, and the shared chunks they import, keep type-checking under each condition, each `@ts-expect-error` in it a refusal the types must keep.
-- `attestation/` runs the installed binary, `node_modules/.bin/attestation`: its usage, `sign`, `verify`, `upgrade`, and every refusal.
-
-### The doubles, and why nothing opens a window
-
-- **The wallet.** `sign` opens the default browser on its loopback page. The spec puts a stand-in first on `PATH` (the `HEADLESS` environment `cli.specification.ts` exports) (`attestation/__fixtures__/wallet/bin/open`, a node script that reads the page, signs its typed data with Hardhat's account 0 and posts the signature back) and leaves `/usr/bin`, where macOS keeps `open`, off `PATH`; on Linux the `open` package's bundled `xdg-open` hands the URL to `$BROWSER`, which the spec points at the same stand-in. The attestation it writes is the frozen one, byte for byte.
-- **The default browser.** The two sign-flow consumers name their own opener, so the default browser is never theirs to reach. Their specs still run under the same headless environment (`HEADLESS`, in `cli.specification.ts`) with a stand-in at `node/__fixtures__/consumer/bin/open` that records the URL it is asked to open and refuses, and each asserts it recorded nothing: a change that let a named opener fall through to the real one fails there, and opens no window.
-- **The Bitcoin explorer.** `__fixtures__/signews/` is a published article (jterrazz.com's "Mapping the noise"), its attestation and its real anchored proof. An Esplora double (in `ots.mjs`, and in `verify.spec.ts` for the binary) answers its three blocks with the merkle roots the proof computes, so the date is verified offline: 2026-05-09T14:51:40Z.
-- **The calendars.** A calendar-only proof names `https://calendar.example.invalid`, a calendar off the whitelist: verifying or upgrading it asks nothing of the network and reads `pending-bitcoin`.
-- **The article sites.** `from-url.mjs` hands `verifyFromUrl` a fetch double; `verify.spec.ts` serves the SigNews article on 127.0.0.1 for the binary.
-
-`resolveEnsName` and the calendars reach the network by design. The first is specified with the global fetch replaced (every attempt refused, the answer `null`). The calendars answer bytes, which a stub cannot serve: `stamp/` and `upgrade/` hand `stampWith` and `upgradeTimestamp` the answers the real calendars gave on 2026-10-23, `servers/` stubs the requests themselves, and only `make test-network` submits to the live calendars and upgrades the SigNews proof on them.
-
-## The mutants no test kills
-
-`make mutation` (`typescript mutation`) mutates the lines of the change (the work tree against `HEAD`, or the last commit on a clean tree) and runs the whole suite against each mutant, the spawned consumer processes included: they carry the mutation reporter through `NODE_OPTIONS`, which the specs never clear. To measure more than the last commit, name its base: `npx typescript mutation --since <commit>`. A mutant no test can tell from the code is declared where it stands, `// Stryker disable next-line <mutators>: <why>`.
-
-## Related
-
-- [Develop](develop.md): where a new module, and so its test, goes.
-- [Signing and anchoring](../concepts/signing-and-anchoring.md): what the frozen contract says.
+- [Develop](develop.md) says where the code of your change goes.
+- [Release](release.md) says what happens once it is merged.

@@ -1,35 +1,57 @@
 # Release
 
-This repository ships one thing: the npm package `@jterrazz/attestation`, published to the public registry, with the `attestation` binary it carries. There is no service, no image, no infrastructure: releasing it is the whole of shipping it, and this guide is how it is cut and who cuts it.
+Publishing takes one gesture: the maintainer creates a GitHub Release from a tag. The npm
+package `@jterrazz/attestation`, with its command, is all this repository ships.
 
-## What a merge to `main` does
+## A merge publishes nothing
 
-Nothing that reaches a consumer. `.github/workflows/check.yaml` fires on every push and pull request to `main` and calls the shared `studio-actions` `check.yaml` workflow, which runs the build, the lint, the tests and the mutation run. A green `main` is a publishable tree, not a published one: merging this migration, or any other change, deploys nothing and publishes nothing.
+`check.yaml` runs on every pull request and every push to `main`: build, lint, tests and
+mutation. A green `main` could be published. It is not, so you can merge without a
+consumer noticing.
 
-## What publishes
+## Publish a version
 
-`.github/workflows/publish.yaml` fires on `release: created` and calls the shared `publish-npm.yaml` workflow with npm provenance (`id-token: write`). That workflow checks again, then runs `make build` and `npm publish --access public --provenance`. So exactly one gesture publishes, and a human makes it: cutting a GitHub Release from a tag. Before the tag, `make rehearse` runs the gate on that commit as the runner will, on Linux ([A rehearsal on Linux](https://github.com/jterrazz/package-typescript/blob/main/docs/reference/commands.md#a-rehearsal-on-linux)), and exits 0.
+1. **Set the version** in `package.json`, in the commit that finishes the work.
+2. **Rehearse it.** This runs the checks on Linux, as the release will. It needs Docker.
 
-In this repository's own history the version in `package.json` is bumped in the commit that closes the work being released (for example `2dc101e`, tagged `v0.2.0`), and the tag is what the release is cut from; there is no separate `chore(release)` commit convention here today.
+    ```sh
+    make rehearse
+    ```
+
+    It exits 0. [A rehearsal on Linux](https://github.com/jterrazz/package-typescript/blob/main/docs/reference/commands.md#a-rehearsal-on-linux)
+    says what it covers.
+
+3. **Tag that commit** `v0.3.5`, and create the GitHub Release from the tag.
+
+`publish.yaml` then checks once more and publishes to npm with provenance, a public record
+of which commit built the package. No npm token is stored anywhere.
 
 ## Which number moves
 
-Semver, read from the consumer's side:
+Read the change as a consumer would.
 
-| Change                                                                            | Number |
-| --------------------------------------------------------------------------------- | ------ |
-| A new export, a new CLI subcommand, a new optional field                          | minor  |
-| A new `SCHEMA_VERSION` or `CANONICAL_VERSION` added alongside                     | minor  |
-| A removed export or subpath, a renamed CLI flag, a v1 verifier that stops working | major  |
-| A fix that does not change any exported shape                                     | patch  |
+| Change                                                                      | From 1.0 | While in 0.x |
+| --------------------------------------------------------------------------- | -------- | ------------ |
+| An export or import removed, a flag renamed, old signatures stop verifying  | Major    | Minor        |
+| A new export, command or optional field, a version 2 of the rules beside v1 | Minor    | Patch        |
+| A fix that changes no exported shape                                        | Patch    | Patch        |
 
-While the package is `0.x`, each row moves one place right: a "major" change moves the minor (`0.2.1` to `0.3.0`), anything else the patch. A consumer's `^0.2` already pins the minor, so that is the number that tells it to look before it upgrades; `1.0.0` is a decision of its own, never a side effect of the table.
+The numbers shift in `0.x` because npm's `^0.2` accepts `0.2.1` and refuses `0.3.0`. The
+minor is then the number that tells a consumer to look before upgrading. Moving to `1.0.0`
+is a decision of its own.
 
-No CHANGELOG is kept: the GitHub Release notes are the only place a breaking change is carried. A cut that breaks something names it there: the release that removes the `./cli` subpath (it ran the CLI and called `process.exit` on import) says so, and points to `@jterrazz/attestation/node` and the `attestation` binary instead.
+Old signatures that stop verifying are the worst break of all: it hurts every article
+already published, not only the code that calls this package.
 
-The frozen contract in [Signing and anchoring](../concepts/signing-and-anchoring.md) is what makes "a v1 verifier that stops working" a major change rather than a patch: it is a promise to every attestation already published, not only to today's consumers.
+## Say what breaks
 
-## Related
+There is no changelog. The notes of the GitHub Release are the only place a consumer
+learns of a break, so name what was removed and what replaces it. For example: "`./cli` is
+gone, since importing it ended your process. Use `@jterrazz/attestation/node` or the
+`attestation` command."
 
-- [Test](test.md): what `check.yaml` runs before either gate.
-- [Signing and anchoring](../concepts/signing-and-anchoring.md): the versioned contract a release must not silently break.
+## Next
+
+- [Test](test.md) details what runs before a release.
+- [Signing and anchoring](../concepts/signing-and-anchoring.md#why-the-rules-can-never-change)
+  explains the promise no release may break.

@@ -1,38 +1,81 @@
 # Architecture
 
-Three entries and one binary share one `src/`, split by what each is allowed to import. That shape lets a browser bundle carry only what a browser can run.
+One package gives you three imports and a command, because a browser cannot run what a
+server can. Knowing the line between them tells you which to import, and where a change
+belongs.
 
-| Entry                           | Source                   | Runs in     | Carries                                                                                 |
-| ------------------------------- | ------------------------ | ----------- | --------------------------------------------------------------------------------------- |
-| `@jterrazz/attestation`         | `src/index.ts`           | Node        | canonicalize, audit, the EIP-712 schema, create and sign, serialize, verify             |
-| `@jterrazz/attestation/browser` | `src/index.browser.ts`   | any runtime | verify-only, pure ESM (`@noble/hashes` + `viem`): `verifyFromUrl`, `resolveEnsName`     |
-| `@jterrazz/attestation/node`    | `src/index.node.ts`      | Node        | OpenTimestamps (`stampDigest`, `upgradeProof`, `verifyOts`) and the wallet's sign flows |
-| the `attestation` binary        | `src/attestation.bin.ts` | Node        | `sign`, `verify`, `upgrade` ([The CLI](../reference/cli.md))                            |
+## A verify page, from the click to the answer
 
-Nothing declares the build: `typescript build` reads the manifest (each `exports` subpath under its `import` and `require` conditions, and the `bin`) and compiles each target from the source its name gives by convention, ESM and CommonJS with their declarations ([`@jterrazz/typescript`'s Building](https://github.com/jterrazz/package-typescript/blob/main/docs/reference/building.md)). The binary's source carries its `#!/usr/bin/env node` line, which the build keeps.
+A reader opens a verify page. The site's code calls `verifyFromUrl`, from the
+`/browser` import. It downloads the article and its signature, then checks both in the
+tab. No server is trusted for that part.
+
+The date is different. Reading an OpenTimestamps proof needs Node, so the tab asks an
+endpoint of the site, which calls `verifyOts` from the `/node` import.
+
+```text
+in the reader's tab    on the server
+┌──────────────────┐  ┌──────────────┐
+│ /browser         │  │ /node        │
+│                  │  │              │
+│ words, signer ✓  │  │              │
+│ date? ───────────┼─▶│ reads .ots   │
+│                  │◀─┼─ asks Bitcoin│
+└──────────────────┘  └──────────────┘
+```
+
+If both lived in one import, every reader's tab would try to load Node's file and
+network modules, and the page would not build.
+
+## Three imports and a command
+
+| Entry                           | Source                   | Runs in     | Carries                                                                      |
+| ------------------------------- | ------------------------ | ----------- | ---------------------------------------------------------------------------- |
+| `@jterrazz/attestation`         | `src/index.ts`           | Node        | Canonicalize, audit, build, sign, store, verify                              |
+| `@jterrazz/attestation/browser` | `src/index.browser.ts`   | Any runtime | The same without signing or audit, plus `verifyFromUrl` and `resolveEnsName` |
+| `@jterrazz/attestation/node`    | `src/index.node.ts`      | Node        | Bitcoin dates, and signing with a browser wallet                             |
+| The `attestation` command       | `src/attestation.bin.ts` | Node        | [`sign`, `verify`, `upgrade`](../reference/cli.md)                           |
 
 ## The folders under `src/`
 
-| Folder             | Owns                                                                                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/primitives/`  | `canonicalize`, `audit`, `sha256Hex`, the EIP-712 schema, and the two helpers every reader of JSON shares (`hasShape`, `messageOf`), pure and runtime-agnostic |
-| `src/attestation/` | the record (`record.ts`), building and signing it (`create.ts`), writing and reading it (`serialize.ts`), verifying it (`verify.ts`)                           |
-| `src/browser/`     | `verifyFromUrl`, the `proof.json` manifest a published article serves, ENS display names; no Node module allowed                                               |
-| `src/ots/`         | OpenTimestamps: the `.ots` format, the calendars, stamp, upgrade, verify; Node-only                                                                            |
-| `src/eth/`         | the wallet's sign flows: a one-shot server on 127.0.0.1, the pages it serves, the EIP-712 v4 payload a browser wallet signs                                    |
-| `src/cli/`         | the `attestation` binary: dispatch, `sign`, `verify`, `upgrade`, terminal output                                                                               |
+| Folder             | Owns                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `src/primitives/`  | Canonical form, audit, SHA-256, the EIP-712 message, and reading JSON safely. Pure, runs anywhere |
+| `src/attestation/` | The record: build, sign, digest, store, verify                                                    |
+| `src/browser/`     | `verifyFromUrl`, the `proof.json` manifest, ENS names. No Node module                             |
+| `src/ots/`         | OpenTimestamps: the file format, the calendars, stamp, upgrade, verify. Node                      |
+| `src/eth/`         | The page your wallet signs on, and its one-time server on 127.0.0.1. Node                         |
+| `src/cli/`         | The command: its arguments, its refusals, its output. Node                                        |
+
+The command is Node, yet it reads a published article through the helpers of
+`src/browser/`, since those run anywhere.
 
 ## The boundary the browser entry keeps
 
-`src/index.browser.ts` stays importable from any modern JavaScript runtime, a browser tab included. It re-exports only from `src/primitives/`, `src/attestation/` and `src/browser/`, and none of those may reach `fs`, `node:http`, `node:crypto` or `src/ots/`. No lint rule holds it today: the spec `specs/cli/node/subpaths.spec.ts` pins every name each entry publishes, and a review of any import added under `src/browser/` holds the rest.
+`src/index.browser.ts` re-exports only from `src/primitives/`, `src/attestation/` and
+`src/browser/`. None of those may reach `fs`, `node:http`, `node:crypto` or `src/ots/`:
+one such import breaks every site that uses the package.
 
-`src/index.node.ts` is the opposite promise: it exists to reach the Node-only modules, so a bundler resolving `@jterrazz/attestation/browser` never touches them. The CLI is Node too, and reads a published article through the browser folder's manifest helpers, which run anywhere.
+No lint rule holds that today. The spec `specs/cli/node/subpaths.spec.ts` pins the names
+each entry publishes. A person reviewing an import added under `src/browser/` holds the
+rest.
 
-## The frozen contract
+## Two versions that never move
 
-Two things carry a version and are immutable once a single attestation using them is published: the canonicalization rules (`src/primitives/canonicalize.ts`, `CANONICAL_VERSION`) and the EIP-712 schema (`src/primitives/eip712-schema.ts`, `SCHEMA_VERSION`), both versions declared in `src/version.ts`. What each freezes, and how a v2 is added beside v1 without breaking a v1 verifier, is [Signing and anchoring](signing-and-anchoring.md)'s.
+`CANONICAL_VERSION` and `SCHEMA_VERSION` live in `src/version.ts`, and both are `1`.
+They name the rules in `src/primitives/canonicalize.ts` and
+`src/primitives/eip712-schema.ts`. Editing either file in place would make published
+signatures fail, for the reason told in
+[Signing and anchoring](signing-and-anchoring.md#why-the-rules-can-never-change).
 
-## Related
+## The build reads the manifest
 
-- [Develop](../guides/develop.md): where a new file goes inside this layout.
-- [Signing and anchoring](signing-and-anchoring.md): what each folder computes.
+No build file exists. `typescript build` reads the `exports` and `bin` of `package.json`,
+finds each source by its name, and writes ES modules and CommonJS with their types.
+[Building](https://github.com/jterrazz/package-typescript/blob/main/docs/reference/building.md)
+explains the naming.
+
+## Next
+
+- [Develop](../guides/develop.md) says where a new file goes in this layout.
+- [Signing and anchoring](signing-and-anchoring.md) explains what these folders compute.

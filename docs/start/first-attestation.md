@@ -1,35 +1,94 @@
 # The first attestation
 
-From an article on disk to a signature anyone can check and a Bitcoin date, with the `attestation` binary: sign, stamp, upgrade, verify. Each command's every flag is [the CLI reference](../reference/cli.md); what each step computes is [Signing and anchoring](../concepts/signing-and-anchoring.md).
+In four commands, your article gets a signature anyone can check and a date nobody can
+forge. Signing takes a few minutes. The Bitcoin date takes about a day.
 
-## 1. Sign
+You need Node 24 or later, and a browser with an Ethereum wallet extension. Signing is
+free: it sends no transaction.
 
-Name the article's file by its locale (`en.md`) and sign it:
+## 1. Sign your article
 
-```bash
-npx @jterrazz/attestation sign en.md --title "Hello" --slug hello
+Name the file by its language, `en.md`, because the language is part of what you sign.
+
+```sh
+npx @jterrazz/attestation sign en.md \
+  --title "Hello" --slug hello
 ```
 
-The binary canonicalizes the file, refuses invisible or directional characters it finds, and opens your browser on a page served on 127.0.0.1: your wallet (`window.ethereum`) shows the typed data and signs it. The signature is checked against the content before anything is written, then the binary writes `en.attestation.json` beside the article and prints its attestation digest. Keep it: it is the `--prior-attestation` of the next revision.
+Your browser opens on a page served by your own machine, and your wallet shows what you
+are about to sign. Once you accept, the terminal says:
 
-## 2. Stamp
+```text
+✓ Canonicalized 53 bytes (en)
+· Content digest: 0x0c756fb2...
+· Opening the browser to sign
+  with your wallet
+✓ Signed by 0xf39Fd6e5...
+✓ Wrote en.attestation.json
+· Attestation digest (a next revision's
+  --prior-attestation): 0x129fbbdc...
+```
 
-Unless `--skip-stamp` is given, `sign` goes on to submit the content digest to the OpenTimestamps calendars and writes `en.ots`, a proof that is calendar-only for now. If no calendar answers, the attestation stays written and `en.ots` is not: sign again later with the same flags and the same `--published-at`, and the same message is signed and stamped.
+Keep that last value. If you edit the article one day, it links the new version to
+this one.
 
-## 3. Upgrade
+If the command stops on "suspicious char(s)", your text holds characters nobody can see,
+such as a zero-width space. Remove them: a reader could not know what you signed.
 
-About a day later, the calendars have committed the digest to a Bitcoin block:
+## 2. Ask for a date
 
-```bash
+You have nothing to type. The same command sends a fingerprint to the OpenTimestamps
+calendars, the public servers that write to Bitcoin, and saves their answer:
+
+```text
+✓ Wrote en.ots (… bytes, calendar-only)
+```
+
+"Calendar-only" means promised, not yet written in a block.
+
+If no calendar answered, your signature is safe and `en.ots` is missing. Run `sign`
+again with the same flags, adding the `--published-at` that gives the first
+signature's date. [The CLI](../reference/cli.md#when-the-stamp-fails) shows how to read it.
+
+## 3. Collect the date, a day later
+
+```sh
 npx @jterrazz/attestation upgrade en.ots
 ```
 
-The proof is rewritten with its Bitcoin attestation, or left untouched while the block is still to come.
+```text
+· en.ots
+  ✓ Upgraded to Bitcoin attestation
+```
+
+Too early? It says "No new attestation available yet" and leaves the file alone. Try
+again later.
 
 ## 4. Verify
 
-```bash
+```sh
 npx @jterrazz/attestation verify en.md
 ```
 
-The signature is recovered offline, then the date is read from the block the proof names; a proof still pending its block passes. Publish `en.md`, `en.attestation.json`, `en.ots` and a `proof.json` naming them beside the article, and anyone verifies it from its URL, with `attestation verify <url>` or `verifyFromUrl` in a page.
+```text
+✓ Content digest matches signature
+✓ Signature valid, signed by 0xf39F...
+✓ Bitcoin timestamp confirmed at ...
+```
+
+Now change one word in `en.md` and run it again: `Verification failed: content-mismatch`.
+That is the whole point.
+
+## Publish the proof
+
+Put four files on your site, beside the article: `en.md`, `en.attestation.json`,
+`en.ots`, and a `proof.json` that names the other three. Anyone can then run `verify`
+on the article's URL. [The library](../reference/library.md#the-manifest-proofjson)
+shows what `proof.json` holds.
+
+## Next
+
+- [Signing and anchoring](../concepts/signing-and-anchoring.md) explains what you just
+  proved, and what you did not.
+- [The CLI](../reference/cli.md) lists every flag, for a second revision or your own
+  block explorer.
