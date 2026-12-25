@@ -1,5 +1,8 @@
 # Agent brief: `@jterrazz/attestation`
 
+**Read [the constitution](CONSTITUTION.md) first.** It says what the maintainer expects of this project, and it wins
+over the code and every other page. Never edit it: when a task goes against it, stop and ask.
+
 EIP-712 article attestation anchored to Bitcoin via OpenTimestamps: sign once, verify anywhere. This file **routes**; it does not restate what the manual says.
 
 ## Where knowledge lives
