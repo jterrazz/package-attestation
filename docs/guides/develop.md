@@ -66,6 +66,19 @@ Write no comment by default. One that stays says its kind: `invariant:`, `hazard
 writes the config of each tool from it, so never edit those by hand. It holds one
 exception: the network specs are left out unless `ATTEST_E2E_NETWORK` is set.
 
+## Two versions are held above what a tool asks for
+
+`overrides` in `package.json` lifts `semver` and `qs`. The tools we use here still ask for a version with a
+known flaw. Remove a line once its tool has moved on:
+
+| Line                 | Remove it when                                                          |
+| -------------------- | ----------------------------------------------------------------------- |
+| `dependency-cruiser` | `@jterrazz/typescript` brings `dependency-cruiser` 18.8 or later        |
+| `typed-rest-client`  | Stryker, which runs the mutation, brings one that asks for a fixed `qs` |
+
+`npm audit` still names `minimatch` 10. Only version 11 fixes it, and Stryker asks for 10. It reads only this
+repository's own patterns, and none of it is in the published package.
+
 ## Next
 
 - [Test](test.md) says where your test goes, and what the fakes stand for.
