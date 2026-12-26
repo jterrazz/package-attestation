@@ -25,7 +25,8 @@ An attestation proves an article existed, unmodified, at a point in time, signed
 
 - **Canonicalize before digesting.** The signature covers the canonical form, not the raw file. `CANONICAL_VERSION`/`SCHEMA_VERSION` are versioned: changing either means a new version that still verifies the old ones.
 - **The browser entry stays runtime-agnostic.** Never add a Node-only import there; the export map is the boundary.
-- **The digest chain.** `claims.priorAttestation` links revisions (`NO_PRIOR_ATTESTATION` for the first, `claims.revision` counting from 1); a retitle or an edit re-signs with the previous revision's `attestationDigest()` as prior (`--revision`, `--prior-attestation`; `sign` prints the digest), as `docs/concepts/signing-and-anchoring.md` § The attestation digest defines it.
+- **Check what changed.** A display title can change separately from the signed `subject.title`. Keep the existing proof when the signed fields and content are unchanged. A change to a signed field or the canonical text requires a new signed revision.
+- **The digest chain.** Start at revision 1 with `NO_PRIOR_ATTESTATION`. Each later revision names the previous `attestationDigest()` in `claims.priorAttestation`. See `--revision` and `--prior-attestation` in `docs/reference/cli.md`.
 - Signature verification is offline; stamping and upgrading talk to the OpenTimestamps calendars, and the Bitcoin date to a block explorer (`explorerUrl` / `--explorer` names your own). `parse` refuses a document that is no stored attestation.
 
 ## Reference consumer
