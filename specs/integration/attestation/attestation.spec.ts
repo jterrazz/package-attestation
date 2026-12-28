@@ -50,7 +50,6 @@ describe('attestation', () => {
         );
 
         // Then - the JSON document, byte for byte
-        // checker-disable-next-line ground-shared-or-inline -- the subject is the file's bytes: its two-space indentation and its one trailing line break are the contract, which a value written in place would compare as JSON
         expect(result.value).toMatch(file('./__expected__/serialized.txt'), { frozen: true });
         expect(result.error.text).toBe('');
     });
