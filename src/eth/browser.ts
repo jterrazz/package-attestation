@@ -5,8 +5,7 @@ import type { SignFlowOptions, SignFlowResult } from './sign-flow.js';
 
 // invariant: the one module that reaches the default browser: the flows take their opener as an argument, and only these two hand the real one over, so no flow mutant can open a window on its own.
 
-/** Opens the URL in the default browser. */
-export async function openInBrowser(url: string): Promise<void> {
+async function openInBrowser(url: string): Promise<void> {
     const { default: open } = await import('open');
     await open(url);
 }

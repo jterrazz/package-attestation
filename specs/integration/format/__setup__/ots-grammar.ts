@@ -4,7 +4,7 @@ export const HEADER = `${MAGIC} 01 08 ${'00'.repeat(32)}`;
 export const ALICE = 'https://alice.btc.calendar.opentimestamps.org';
 export const BOB = 'https://bob.btc.calendar.opentimestamps.org';
 
-export function varuint(value: number): string {
+function varuint(value: number): string {
     const bytes: number[] = [];
     let rest = value;
     while (rest > 127) {
